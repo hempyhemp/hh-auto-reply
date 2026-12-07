@@ -47,6 +47,8 @@ async function getClient() {
     config: {
       model: MODEL_CHAIN[0],
       small_model: MODEL_CHAIN[MODEL_CHAIN.length - 1],
+      autoupdate: false,
+      share: 'disabled',
       provider: {
         // Go subscription models (`opencode-go/*`).
         'opencode-go': {
