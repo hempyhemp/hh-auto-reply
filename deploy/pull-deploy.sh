@@ -3,10 +3,16 @@
 # Installed on the server as a systemd timer; works behind NAT (outbound only).
 set -euo pipefail
 
+BASE_DIR="${BASE_DIR:-/home/hexxcore/hh-auto-reply}"
 IMAGE="${IMAGE:-ghcr.io/hempyhemp/hh-auto-reply:latest}"
 CONTAINER="${CONTAINER:-hh-auto-reply}"
-ENV_FILE="${ENV_FILE:-$HOME/hh-auto-reply/.env}"
-DATA_DIR="${DATA_DIR:-$HOME/hh-auto-reply/data}"
+ENV_FILE="${ENV_FILE:-$BASE_DIR/.env}"
+DATA_DIR="${DATA_DIR:-$BASE_DIR/data}"
+
+if [ ! -s "$ENV_FILE" ] || ! grep -q '^TG_BOT_TOKEN=.' "$ENV_FILE"; then
+  echo "TG_BOT_TOKEN is not set in $ENV_FILE; skipping deploy" >&2
+  exit 0
+fi
 
 running="$(docker inspect --format '{{.Image}}' "$CONTAINER" 2>/dev/null || true)"
 running_state="$(docker inspect --format '{{.State.Running}}' "$CONTAINER" 2>/dev/null || true)"
