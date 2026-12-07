@@ -53,44 +53,54 @@ function waitForOtp(chatId: number): Promise<string> {
 }
 
 async function handleOtpFlow(page: Page, context: BrowserContext, chatId: number, initialMessage: string): Promise<void> {
-  await page.click('[data-qa="applicant-login-input-otp"]')
+  const pincode = page.locator('[data-qa="magritte-pincode-input-field"]')
+  const legacyOtp = page.locator('[data-qa="applicant-login-input-otp"] input')
 
-  const message = initialMessage
+  await page.waitForSelector('[data-qa="magritte-pincode-input-field"], [data-qa="applicant-login-input-otp"] input', { timeout: 20000 }).catch(() => {})
 
-  await bot.sendMessage(chatId, message)
-  const otp = await waitForOtp(chatId)
+  await bot.sendMessage(chatId, initialMessage)
+  const otp = (await waitForOtp(chatId)).trim().replace(/\s+/g, '')
 
-  await page.fill('[data-qa="applicant-login-input-otp"] input', otp)
+  if (await pincode.count()) {
+    await pincode.fill(otp)
+  }
+  else if (await legacyOtp.count()) {
+    await legacyOtp.fill(otp)
+  }
+  else {
+    await bot.sendMessage(chatId, '❌ Не нашёл поле для кода. Попробуй войти заново.')
+    throw new Error('OTP input not found')
+  }
 
-  // while (true) {
-  //   await bot.sendMessage(chatId, message)
-  //   const otp = await waitForOtp(chatId)
-  //
-  //   await page.fill('[data-qa="applicant-login-input-otp"] input', otp)
-  //
-  //   const outcome = await Promise.race([
-  //     page.waitForSelector('[data-qa="profileAndResumes-button"]', { timeout: 15000 }).then(() => 'success' as const),
-  //     page.waitForSelector('[data-qa="magritte-pincode-input-field"][aria-invalid="true"]', { timeout: 8000 }).then(() => 'error' as const),
-  //   ]).catch(() => 'timeout' as const)
-  //
-  //   if (outcome === 'success')
-  //     break
-  //   if (outcome === 'error') {
-  //     message = '❌ Неверный код. Введи код ещё раз:'
-  //     continue
-  //   }
-  //   throw new Error('OTP verification timed out')
-  // }
+  const outcome = await Promise.race([
+    page.waitForURL(url => !url.pathname.includes('/account/login'), { timeout: 25000 }).then(() => 'success' as const),
+    page.waitForSelector('[data-qa="magritte-pincode-input-field"][aria-invalid="true"], [data-qa="form-helper-error"]', { timeout: 25000 }).then(() => 'error' as const),
+  ]).catch(() => 'timeout' as const)
+
+  if (outcome !== 'success') {
+    await bot.sendMessage(
+      chatId,
+      outcome === 'error'
+        ? '❌ Неверный код. Попробуй войти заново.'
+        : '❌ Не удалось подтвердить код. Попробуй войти заново.',
+    )
+    throw new Error(`OTP verification ${outcome}`)
+  }
 
   await page.waitForLoadState('networkidle')
 
   const cookies = await context.cookies()
+  if (!cookies.length) {
+    await bot.sendMessage(chatId, '❌ Не удалось сохранить сессию. Попробуй войти заново.')
+    throw new Error('No cookies after login')
+  }
+
   await prisma.user.upsert({
     where: { telegramId: chatId },
     update: { session: JSON.stringify(cookies, null, 2) },
     create: { telegramId: chatId, session: JSON.stringify(cookies, null, 2), Settings: { create: {} } },
   })
-  await bot.sendMessage(chatId, cookies.length > 0 ? '✅ Авторизация выполнена' : '❌ Произошла ошибка')
+  await bot.sendMessage(chatId, '✅ Авторизация выполнена')
 }
 
 const APPLY_OUTCOME_SELECTOR = [
@@ -138,6 +148,7 @@ export async function loginByPhone(phone: string, chatId: number): Promise<void>
 
     await page.goto('https://hh.ru/account/login', { waitUntil: 'domcontentloaded' })
     await page.click('[data-qa="submit-button"]')
+    await page.waitForSelector('[data-qa="magritte-phone-input-national-number-input"]', { timeout: 15000 })
     await page.waitForTimeout(randomDelay())
     await page.fill('[data-qa="magritte-phone-input-national-number-input"]', phone)
     await page.waitForTimeout(randomDelay())
@@ -160,9 +171,16 @@ export async function login(email: string, chatId: number): Promise<void> {
 
     await page.goto('https://hh.ru/account/login', { waitUntil: 'domcontentloaded' })
     await page.click('[data-qa="submit-button"]')
+    await page.waitForSelector('[data-qa="credential-type-email"], label:has([data-qa="credential-type-EMAIL"])', { timeout: 15000 })
     await page.waitForTimeout(randomDelay())
-    await page.click('label:has([data-qa="credential-type-EMAIL"])')
-    await page.waitForTimeout(randomDelay())
+
+    const emailRadio = page.locator('[data-qa="credential-type-email"]')
+    if (await emailRadio.count())
+      await emailRadio.first().check({ force: true })
+    else
+      await page.click('label:has([data-qa="credential-type-EMAIL"])')
+
+    await page.waitForSelector('[data-qa="applicant-login-input-email"]', { timeout: 15000 })
     await page.fill('[data-qa="applicant-login-input-email"]', email)
     await page.waitForTimeout(randomDelay())
     await page.click('[data-qa="submit-button"]')
@@ -191,7 +209,9 @@ export async function listResumes(chatId: number): Promise<ResumeListItem[]> {
   return withBrowser(async (browser) => {
     const context = await newStealthContext(browser)
     const page = await context.newPage()
-    await loadSession(page, chatId)
+    const hasSession = await loadSession(page, chatId)
+    if (!hasSession)
+      throw new Error('Нет сохранённой сессии hh.ru')
 
     let lastError: Error | null = null
     for (let attempt = 1; attempt <= 2; attempt++) {
@@ -207,6 +227,8 @@ export async function listResumes(chatId: number): Promise<ResumeListItem[]> {
         await page.waitForSelector('[data-qa^="resume-card-link-"]', { timeout: 10000 })
 
         const cardLinks = await page.$$('[data-qa^="resume-card-link-"]')
+        if (!cardLinks.length)
+          throw new Error('Resume cards not found')
 
         let items: ResumeListItem[]
         if (cardLinks.length > 1) {
@@ -270,7 +292,9 @@ export async function listResumes(chatId: number): Promise<ResumeListItem[]> {
       }
     }
 
-    throw lastError!
+    if (!lastError)
+      throw new Error('listResumes failed')
+    throw lastError
   })
 }
 
@@ -337,7 +361,7 @@ export async function applyToJobs(
     const context = await newStealthContext(browser)
     const page = await context.newPage()
     const results: ApplyResult = { applied: [], skipped: [], errors: [] }
-    const { status, keep, clear } = reporter
+    const { status, keep } = reporter
 
     await loadSession(page, chatId)
 
