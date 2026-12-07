@@ -1,16 +1,30 @@
 import process from 'node:process'
 import { createOpencode, createOpencodeClient } from '@opencode-ai/sdk'
-// import Anthropic from '@anthropic-ai/sdk'
-import OpenAI from 'openai'
 import { createLogger } from './logger.js'
 
 const log = createLogger('llm')
 
-// export const claude = new Anthropic({
-//   apiKey: process.env.ANTHROPIC_API_KEY,
-// })
+const OPENCODE_HOST = process.env.OPENCODE_HOST ?? '127.0.0.1'
+const OPENCODE_PORT = Number(process.env.OPENCODE_PORT ?? 4096)
+const OPENCODE_URL = `http://${OPENCODE_HOST}:${OPENCODE_PORT}`
 
-const OPENCODE_URL = 'http://127.0.0.1:4096'
+const DEFAULT_PROMPT = 'Ты — помощник по написанию сопроводительных писем. Отвечай только текстом самого письма, без вступлений, ремарок и пояснений. Опирайся на резюме и ничего не выдумывай, чего недостаточно в резюме лучше умолчать. Пиши по короче и простыми словами. В конце письма оставляй все контакты для связи.'
+
+// First working model wins. `opencode-go/*` draws from the Go subscription,
+// `opencode/*` is Console pay-as-you-go (free models only work inside OpenCode,
+// so we keep the local server).
+const DEFAULT_MODELS = [
+  'opencode-go/deepseek-v4.1-flash',
+  'opencode-go/claude-haiku-5-5',
+  'opencode/deepseek-v4.1-flash-free',
+]
+
+const MODEL_CHAIN = (process.env.OPENCODE_MODELS ?? DEFAULT_MODELS.join(','))
+  .split(',')
+  .map(m => m.trim())
+  .filter(Boolean)
+
+const MODEL_TIMEOUT_MS = Number(process.env.OPENCODE_TIMEOUT_MS ?? 60000)
 
 let _client: ReturnType<typeof createOpencodeClient> | null = null
 
@@ -18,7 +32,7 @@ async function getClient() {
   if (_client)
     return _client
 
-  // Если сервер уже запущен (напр. после хот-релоада) — просто подключаемся
+  // If the server is already running (e.g. after a hot reload) — reuse it.
   try {
     const existing = createOpencodeClient({ baseUrl: OPENCODE_URL })
     await existing.session.list()
@@ -27,18 +41,20 @@ async function getClient() {
   }
   catch {}
 
-  // Иначе стартуем новый сервер
   const oc = await createOpencode({
-    hostname: '127.0.0.1',
-    port: 4096,
+    hostname: OPENCODE_HOST,
+    port: OPENCODE_PORT,
     config: {
-      model: 'openrouter/openai/gpt-oss-120b:free',
+      model: MODEL_CHAIN[0],
+      small_model: MODEL_CHAIN[MODEL_CHAIN.length - 1],
       provider: {
-        openrouter: {
-          options: { apiKey: process.env.OPENROUTER_API_KEY },
-          models: {
-            'openai/gpt-oss-120b:free': {},
-          },
+        // Go subscription models (`opencode-go/*`).
+        'opencode-go': {
+          options: { apiKey: process.env.OPENCODE_API_KEY },
+        },
+        // Console pay-as-you-go + free models (`opencode/*`).
+        'opencode': {
+          options: { apiKey: process.env.OPENCODE_API_KEY },
         },
       },
       agent: {
@@ -50,107 +66,90 @@ async function getClient() {
   return _client
 }
 
-export const groq = new OpenAI({
-  apiKey: process.env.GROQ_API_KEY,
-  baseURL: 'https://api.groq.com/openai/v1',
-})
-
-export async function test() {
-  const client = createOpencodeClient({
-    baseUrl: 'http://localhost:4096',
-  })
-
-  const test = await client.config.providers()
-  log.debug('providers', test.data)
+function parseModel(ref: string): { providerID: string, modelID: string } {
+  const slash = ref.indexOf('/')
+  if (slash === -1)
+    return { providerID: 'opencode', modelID: ref }
+  return { providerID: ref.slice(0, slash), modelID: ref.slice(slash + 1) }
 }
 
-export async function askLLM(userMessage: string) {
-  const client = await getClient()
-  log.info('askLLM called')
-  // Создаём сессию
-  const session = await client.session.create({
-    body: { title: 'My request' },
+function extractText(parts: Array<{ type: string, text?: string }> | undefined): string | null {
+  const text = parts?.find(p => p.type === 'text' && p.text?.trim())?.text?.trim()
+  return text || null
+}
+
+function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`${label} timed out after ${ms}ms`)), ms)
+    promise.then(
+      (value) => {
+        clearTimeout(timer)
+        resolve(value)
+      },
+      (err) => {
+        clearTimeout(timer)
+        reject(err)
+      },
+    )
   })
+}
 
-  // console.log('session: ', session.data)
+async function generateWithModel(
+  client: ReturnType<typeof createOpencodeClient>,
+  modelRef: string,
+  systemPrompt: string,
+  resume: string,
+  message: string,
+): Promise<string | null> {
+  const session = await client.session.create({ body: { title: 'Cover letter' } })
+  const sessionId = session.data!.id
 
-  const result = await client.session.prompt({
-    path: { id: session.data!.id },
-    body: {
-      parts: [{ type: 'text', text: userMessage }],
-    },
-  })
-
-  // console.log('result: ', result.data)
-
-  const textPart = result.data?.parts?.find((p: { type: string }) => p.type === 'text') as { type: 'text', text: string } | undefined
-  // console.log(textPart?.text ?? '')
-  return textPart?.text ?? ''
+  try {
+    const result = await withTimeout(
+      client.session.prompt({
+        path: { id: sessionId },
+        body: {
+          model: parseModel(modelRef),
+          system: systemPrompt,
+          parts: [{ type: 'text', text: `Резюме:\n${resume}\n\nВакансия:\n${message}` }],
+        },
+      }),
+      MODEL_TIMEOUT_MS,
+      modelRef,
+    )
+    return extractText(result.data?.parts)
+  }
+  finally {
+    await client.session.delete({ path: { id: sessionId } }).catch(() => {})
+  }
 }
 
 export async function createMessage(resume: string, message: string, prompt?: string) {
   const client = await getClient()
+  const systemPrompt = prompt || DEFAULT_PROMPT
+  const failures: string[] = []
 
-  log.debug('client.instance:', !!client.instance)
-  const session = await client.session.create({ body: { title: 'Cover letter' } })
-  const sessionId = session.data!.id
+  for (const model of MODEL_CHAIN) {
+    const started = Date.now()
+    log.divider(`LLM ${model}`)
+    log.llm(`resume: ${resume.slice(0, 200).replace(/\n/g, ' ')}…`)
+    log.llm(`vacancy: ${message.slice(0, 300).replace(/\n/g, ' ')}…`)
 
-  log.debug('sessionId:', sessionId)
-
-  const finalPromt = prompt || 'Ты — помощник по написанию сопроводительных писем. Отвечай только текстом самого письма, без вступлений, ремарок и пояснений. Опирайся на резюме и ничего не выдумывай, чего недостаточно в резюме лучше умолчать. Пиши по короче и простыми словами. В конце письма оставляй все контакты для связи.'
-
-  const resumePreview = resume.slice(0, 200).replace(/\n/g, ' ')
-  log.divider('Prompt 1 — system + resume (noReply)')
-  log.llm(`system: ${finalPromt.slice(0, 80)}…`)
-  log.llm(`resume: ${resumePreview}…`)
-
-  await client.session.prompt({
-    path: { id: sessionId },
-    body: {
-      noReply: true,
-      parts: [{ type: 'text', text: `${finalPromt}\n Резюме:\n${resume}` }],
-    },
-  })
-
-  const vacancyPreview = message.slice(0, 300).replace(/\n/g, ' ')
-  log.divider('Prompt 2 — vacancy')
-  log.llm(`📝 vacancy → ожидаю ответ…`)
-  log.llm(`vacancy: ${vacancyPreview}…`)
-
-  // ${prompt}\n\n
-  const result = await client.session.prompt({
-    path: { id: sessionId },
-    body: {
-      parts: [{ type: 'text', text: `Вакансия:\n${message}` }],
-    },
-  })
-
-  const parts = (result.data?.parts ?? []) as { type: string, text?: string }[]
-  const textPart = parts.find(p => p.type === 'text')
-  log.divider('Ответ получен')
-  log.llm(`✅ ${textPart?.text?.length ?? 0} символов`)
-  log.llm(`${textPart?.text?.slice(0, 150).replace(/\n/g, ' ') ?? 'null'}…`)
-
-  try {
-    await client.session.delete({ path: { id: sessionId } })
-  }
-  catch (e) {
-    log.error('Session cleanup error:', (e as Error).message)
+    try {
+      const text = await generateWithModel(client, model, systemPrompt, resume, message)
+      if (text) {
+        log.ok(`${model} → ${text.length} chars in ${Date.now() - started}ms`)
+        return text
+      }
+      failures.push(`${model}: empty response`)
+      log.warn(`${model}: empty response`)
+    }
+    catch (err) {
+      const reason = (err as Error).message
+      failures.push(`${model}: ${reason}`)
+      log.warn(`${model} failed:`, reason)
+    }
   }
 
-  return textPart?.text ?? null
-}
-
-export async function askGPT(resume: string, message: string, prompt: string) {
-  // return 'test'
-
-  const res = await groq.chat.completions.create({
-    model: 'llama-3.3-70b-versatile',
-    messages: [
-      { role: 'system', content: `${prompt} ${resume}` },
-      { role: 'user', content: message },
-    ],
-  })
-
-  return res.choices[0].message.content
+  throw new Error(`All LLM models failed: ${failures.join(' | ')}`)
 }

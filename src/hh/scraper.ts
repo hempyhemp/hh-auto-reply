@@ -218,7 +218,7 @@ export async function listResumes(chatId: number): Promise<ResumeListItem[]> {
               // console.log(titleEl)
               return {
                 href: (a as HTMLAnchorElement).getAttribute('href') ?? '',
-                title: titleEl?.innerText?.trim() ?? '(Ошибка в получении названия)',
+                title: (titleEl as HTMLElement | null)?.innerText?.trim() ?? '(Ошибка в получении названия)',
               }
             }),
           )

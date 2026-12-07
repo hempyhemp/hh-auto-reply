@@ -62,3 +62,6 @@ prisma/migrations/*.db
 # sensitive
 session.json
 prisma/dev.db
+# local sqlite data
+data/*.db
+data/*.db-journal

@@ -27,7 +27,14 @@ FROM node:22-slim AS runner
 WORKDIR /app
 
 RUN apt-get update && apt-get install -y --no-install-recommends openssl && rm -rf /var/lib/apt/lists/*
-RUN corepack enable && npm install -g opencode-ai
+# opencode-ai's optional deps resolve to a musl binary on glibc (npm libc bug);
+# install the meta package without optional deps and add the glibc x64 binary.
+RUN npm config set fetch-retries 5 \
+    && npm config set fetch-retry-mintimeout 20000 \
+    && npm config set fetch-retry-maxtimeout 120000 \
+    && npm config set fetch-timeout 600000 \
+    && npm install -g opencode-ai@1.19.6 --omit=optional --no-audit --no-fund \
+    && npm install -g opencode-linux-x64-baseline@1.19.6 --no-audit --no-fund
 
 COPY --from=builder /app/node_modules ./node_modules
 

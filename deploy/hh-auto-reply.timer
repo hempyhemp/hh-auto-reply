@@ -1,0 +1,11 @@
+[Unit]
+Description=Poll GHCR for hh-auto-reply updates
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=2min
+AccuracySec=30s
+Unit=hh-auto-reply.service
+
+[Install]
+WantedBy=timers.target
