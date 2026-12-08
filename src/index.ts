@@ -1,8 +1,9 @@
+import process from 'node:process'
+
 import bot from '@bot'
 import prisma from '@prisma'
-import { createLogger } from './logger.js'
 import { registerHHCommands, triggerHHStart } from './hh/bot-commands.js'
-// import * as process from 'node:process'
+import { createLogger } from './logger.js'
 import './globals.js'
 
 const log = createLogger('index')
@@ -16,6 +17,7 @@ registerHHCommands()
 bot.onText(/\/start/, async (msg) => {
   const chatId = msg.chat.id
   const telegramId = BigInt(chatId)
+  log.info('start', chatId)
 
   const existingUser = await prisma.user.findUnique({ where: { telegramId } })
 

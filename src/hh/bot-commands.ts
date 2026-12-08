@@ -1,7 +1,6 @@
 import bot from '@bot'
 import prisma from '@prisma'
-import { debugFunc } from '@/hh/handlers/debug'
-import { clearVacancyCache } from './scraper.js'
+import { createLogger } from '@/logger'
 import { handleApply } from './handlers/apply.js'
 import { doLogin, doLoginByPhone, handleLogin, handleLoginByEmail, handleLoginByPhone } from './handlers/auth.js'
 import { handleSkipped, handleStatus } from './handlers/info.js'
@@ -9,8 +8,11 @@ import { finishOnboarding, showPromptStep, showQueryStep, showResumeInfo, showRe
 import { handleAreaPick, handleRegion } from './handlers/region.js'
 import { handleMyResume, handleResumeList, handleResumePick } from './handlers/resume.js'
 import { DEFAULT_PROMPT, handleAutoToggle, handleExclusions, handleMax, handlePrompt, handleQuery, handleSearchModeToggle } from './handlers/settings.js'
+import { clearVacancyCache } from './scraper.js'
 import { getState } from './state.js'
-import { BTN, INFO_REPLY_KEYBOARD, LOGIN_REPLY_KEYBOARD, MAIN_REPLY_KEYBOARD, buildFiltersKeyboard, buildSettingsKeyboard } from './ui.js'
+import { BTN, buildFiltersKeyboard, buildSettingsKeyboard, INFO_REPLY_KEYBOARD, LOGIN_REPLY_KEYBOARD, MAIN_REPLY_KEYBOARD } from './ui.js'
+
+const log = createLogger('bot')
 
 type MsgHandler = (chatId: number) => Promise<void>
 type CallbackHandler = (chatId: number, messageId: number) => Promise<void>
@@ -229,6 +231,7 @@ export function registerHHCommands() {
 
     const chatId = query.message.chat.id
     const messageId = query.message.message_id
+    log.info('callback', chatId, query.data)
 
     await bot.answerCallbackQuery(query.id).catch(() => {})
 
@@ -254,6 +257,7 @@ export function registerHHCommands() {
 
     const chatId = msg.chat.id
     const state = getState(chatId)
+    log.info('message', chatId, msg.text.slice(0, 40))
 
     if (state.isApplying) {
       await bot.sendMessage(chatId, '⏳ Подождите, идут отклики на вакансии...')

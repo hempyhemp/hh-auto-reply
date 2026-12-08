@@ -57,9 +57,11 @@ async function handleOtpFlow(page: Page, context: BrowserContext, chatId: number
   const legacyOtp = page.locator('[data-qa="applicant-login-input-otp"] input')
 
   await page.waitForSelector('[data-qa="magritte-pincode-input-field"], [data-qa="applicant-login-input-otp"] input', { timeout: 20000 }).catch(() => {})
+  log.info('otp: page ready', page.url(), 'pincode=', await pincode.count(), 'legacy=', await legacyOtp.count())
 
   await bot.sendMessage(chatId, initialMessage)
   const otp = (await waitForOtp(chatId)).trim().replace(/\s+/g, '')
+  log.info('otp: received code', chatId, 'len=', otp.length)
 
   if (await pincode.count()) {
     await pincode.fill(otp)
@@ -76,6 +78,7 @@ async function handleOtpFlow(page: Page, context: BrowserContext, chatId: number
     page.waitForURL(url => !url.pathname.includes('/account/login'), { timeout: 25000 }).then(() => 'success' as const),
     page.waitForSelector('[data-qa="magritte-pincode-input-field"][aria-invalid="true"], [data-qa="form-helper-error"]', { timeout: 25000 }).then(() => 'error' as const),
   ]).catch(() => 'timeout' as const)
+  log.info('otp: outcome', outcome, 'url=', page.url())
 
   if (outcome !== 'success') {
     await bot.sendMessage(
@@ -90,6 +93,7 @@ async function handleOtpFlow(page: Page, context: BrowserContext, chatId: number
   await page.waitForLoadState('networkidle')
 
   const cookies = await context.cookies()
+  log.info('otp: cookies', cookies.length)
   if (!cookies.length) {
     await bot.sendMessage(chatId, '❌ Не удалось сохранить сессию. Попробуй войти заново.')
     throw new Error('No cookies after login')
@@ -137,6 +141,7 @@ async function skipIfQuestionnaire(
 }
 
 export async function loginByPhone(phone: string, chatId: number): Promise<void> {
+  log.info('login: phone start', chatId)
   await withBrowser(async (browser) => {
     if (!browser.version()) {
       log.error('browser error')
@@ -160,6 +165,7 @@ export async function loginByPhone(phone: string, chatId: number): Promise<void>
 }
 
 export async function login(email: string, chatId: number): Promise<void> {
+  log.info('login: email start', chatId)
   await withBrowser(async (browser) => {
     if (!browser.version()) {
       log.error('browser error')
@@ -181,6 +187,7 @@ export async function login(email: string, chatId: number): Promise<void> {
       await page.click('label:has([data-qa="credential-type-EMAIL"])')
 
     await page.waitForSelector('[data-qa="applicant-login-input-email"]', { timeout: 15000 })
+    log.info('login: email form ready', page.url())
     await page.fill('[data-qa="applicant-login-input-email"]', email)
     await page.waitForTimeout(randomDelay())
     await page.click('[data-qa="submit-button"]')
