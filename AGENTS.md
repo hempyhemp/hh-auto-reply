@@ -27,6 +27,7 @@ yarn db-view      # prisma studio
 DATABASE_URL="file:./dev.db"   # relative SQLite paths resolve from prisma/ -> prisma/dev.db
 TG_BOT_TOKEN=...
 OPENCODE_API_KEY=oc_sk_...     # Console personal/service-account key; also authorizes Go models
+TG_PROXY=http://127.0.0.1:10809 # optional HTTP proxy for Telegram; required on the hexxcore server
 ```
 
 - `prisma/dev.db` is gitignored; the committed `data/dev.db` is the Docker volume DB (`/data`).
@@ -60,6 +61,6 @@ OPENCODE_API_KEY=oc_sk_...     # Console personal/service-account key; also auth
 - `src/generated/prisma/` is stale checked-in output from an old `prisma-client` generator (schema now uses `prisma-client-js` → `@prisma/client`). Do not import or edit it.
 - Never edit already-applied migrations in `prisma/migrations/`; add a new migration.
 - Skipped (questionnaire) vacancies are persisted to `SkippedVacancy` and excluded on later runs; the vacancy list is cached in memory for 1h per chat + search params.
-- Deploy: pushes to `main` trigger `.github/workflows/deploy.yml` (Docker build → GHCR). The server runs `deploy/pull-deploy.sh` via `hh-auto-reply.timer` (every 2 min) to pull/restart with the `/data` volume — no inbound SSH needed (server is behind NAT). `.gitea/workflows/deploy.yml` is legacy (remote is GitHub). The Docker `CMD` runs `npx tsx src/index.ts`, not the compiled `dist/`, so `yarn build` is only a local/typecheck step.
+- Deploy: pushes to `main` trigger `.github/workflows/deploy.yml` (Docker build → GHCR). The server runs `deploy/pull-deploy.sh` via `hh-auto-reply.timer` (every 2 min) to pull/restart with the `/data` volume — no inbound SSH needed (server is behind NAT). The container uses `--network host` and `TG_PROXY=http://127.0.0.1:10809` (host xray HTTP proxy): hexxcore has no direct Telegram access, so without the proxy the bot never receives updates (polling errors are silently EFATAL). `.gitea/workflows/deploy.yml` is legacy (remote is GitHub). The Docker `CMD` runs `npx tsx src/index.ts`, not the compiled `dist/`, so `yarn build` is only a local/typecheck step.
 - The runtime image installs `opencode-ai` with `--omit=optional` plus `opencode-linux-x64-baseline` (pinned): npm otherwise resolves a musl binary on glibc and the Docker build fails.
 - `data/*.db` is gitignored — never commit the SQLite DB (it contains Telegram IDs and hh.ru session cookies).

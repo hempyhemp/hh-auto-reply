@@ -28,6 +28,7 @@ mkdir -p "$DATA_DIR"
 docker rm -f "$CONTAINER" >/dev/null 2>&1 || true
 docker run -d \
   --name "$CONTAINER" \
+  --network host \
   --restart unless-stopped \
   --log-opt max-size=10m \
   --log-opt max-file=3 \
