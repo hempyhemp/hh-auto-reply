@@ -10,7 +10,7 @@ const proxy = process.env.TG_PROXY
 const bot = new TelegramBot(token, {
   // Short polling: long-poll connections hang behind some VPN/proxy setups.
   polling: { params: { timeout: 0 }, interval: 1000 },
-  ...(proxy ? { request: { proxy } } : {}),
+  ...(proxy ? { request: { proxy, timeout: 30000 } } : {}),
 } as unknown as ConstructorParameters<typeof TelegramBot>[1])
 
 if (proxy)
@@ -42,5 +42,38 @@ bot.on('polling_error', (err: any) => {
   log.error('polling_error', err?.code, err?.message)
   restartPolling(err?.code ?? 'unknown')
 })
+
+function sleep(ms: number): Promise<void> {
+  return new Promise(resolve => setTimeout(resolve, ms))
+}
+
+async function withRetry<T>(label: string, fn: () => Promise<T>, attempts = 4): Promise<T> {
+  let lastError: unknown
+  for (let attempt = 1; attempt <= attempts; attempt++) {
+    try {
+      return await fn()
+    }
+    catch (e) {
+      lastError = e
+      log.warn(`${label} failed (${attempt}/${attempts}):`, (e as Error).message)
+      if (attempt < attempts)
+        await sleep(attempt * 1000)
+    }
+  }
+  throw lastError
+}
+
+// The xray HTTP proxy occasionally drops TLS handshakes; retry Telegram API calls.
+const originalSendMessage = bot.sendMessage.bind(bot)
+bot.sendMessage = ((...args: Parameters<typeof originalSendMessage>) =>
+  withRetry('sendMessage', () => originalSendMessage(...args))) as typeof bot.sendMessage
+
+const originalSendPhoto = bot.sendPhoto.bind(bot)
+bot.sendPhoto = ((...args: Parameters<typeof originalSendPhoto>) =>
+  withRetry('sendPhoto', () => originalSendPhoto(...args))) as typeof bot.sendPhoto
+
+const originalAnswerCallbackQuery = bot.answerCallbackQuery.bind(bot)
+bot.answerCallbackQuery = ((...args: Parameters<typeof originalAnswerCallbackQuery>) =>
+  withRetry('answerCallbackQuery', () => originalAnswerCallbackQuery(...args))) as typeof bot.answerCallbackQuery
 
 export default bot
