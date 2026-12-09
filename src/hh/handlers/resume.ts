@@ -18,7 +18,7 @@ export async function handleResumeList(chatId: number): Promise<void> {
     log.ok(`handleResumeList chatId=${chatId}:`, resumes)
   }
   catch (e) {
-    log.error('handleResumeList failed:', e)
+    log.error('handleResumeList failed:', (e as Error).message, (e as Error).stack)
     await bot.deleteMessage(chatId, loadingMsg.message_id).catch(() => {})
     if (e instanceof NoResumeError) {
       await bot.sendMessage(

@@ -63,6 +63,10 @@ async function handleOtpFlow(page: Page, context: BrowserContext, chatId: number
   const otp = (await waitForOtp(chatId)).trim().replace(/\s+/g, '')
   log.info('otp: received code', chatId, 'len=', otp.length)
 
+  // The form may render after the prompt (slow page / redirect).
+  if (!(await pincode.count()) && !(await legacyOtp.count()))
+    await page.waitForSelector('[data-qa="magritte-pincode-input-field"], [data-qa="applicant-login-input-otp"] input', { timeout: 15000 }).catch(() => {})
+
   if (await pincode.count()) {
     await pincode.fill(otp)
   }
@@ -70,7 +74,14 @@ async function handleOtpFlow(page: Page, context: BrowserContext, chatId: number
     await legacyOtp.fill(otp)
   }
   else {
-    await bot.sendMessage(chatId, '❌ Не нашёл поле для кода. Попробуй войти заново.')
+    const qas = await page.$$eval('[data-qa]', els => [...new Set(els.map(e => e.getAttribute('data-qa')))])
+      .catch(() => [])
+    const bodyText = await page.locator('body').innerText().catch(() => '')
+    log.warn('otp: input missing', page.url(), JSON.stringify(qas), bodyText.slice(0, 400).replace(/\s+/g, ' '))
+    const shot = await page.screenshot({ fullPage: false }).catch(() => null)
+    if (shot)
+      await bot.sendPhoto(chatId, shot, { caption: 'hh.ru не показал поле для кода. Вот экран.' }).catch(() => {})
+    await bot.sendMessage(chatId, '❌ hh.ru не показал поле для кода (возможно капча или блокировка). Попробуй «🍪 Импорт cookies» или войти заново.')
     throw new Error('OTP input not found')
   }
 
@@ -104,7 +115,7 @@ async function handleOtpFlow(page: Page, context: BrowserContext, chatId: number
     update: { session: JSON.stringify(cookies, null, 2) },
     create: { telegramId: chatId, session: JSON.stringify(cookies, null, 2), Settings: { create: {} } },
   })
-  await bot.sendMessage(chatId, '✅ Авторизация выполнена')
+  await bot.sendMessage(chatId, '✅ Cookies сохранены, проверяю вход...')
 }
 
 const APPLY_OUTCOME_SELECTOR = [

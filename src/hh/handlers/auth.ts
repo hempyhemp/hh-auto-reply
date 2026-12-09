@@ -1,19 +1,24 @@
+import type { ResumeListItem } from '../types.js'
 import bot from '@bot'
 import prisma from '@prisma'
+import { createLogger } from '@/logger'
 import { listResumes, login, loginByPhone, saveResume } from '../scraper.js'
 import { getState } from '../state.js'
 import { startOnboarding } from './onboarding.js'
-import type { ResumeListItem } from '../types.js'
+
+const log = createLogger('auth')
 
 async function handlePostLogin(chatId: number): Promise<void> {
   const state = getState(chatId)
 
-  let resumes: ResumeListItem[] | null = null
+  let resumes: ResumeListItem[]
   try {
     resumes = await listResumes(chatId)
   }
-  catch {
-    await bot.sendMessage(chatId, '⚠️ Не удалось загрузить резюме — выбери вручную через меню')
+  catch (e) {
+    log.error('post-login resume check failed:', (e as Error).message)
+    await bot.sendMessage(chatId, '⚠️ Вход не подтвердился: hh.ru не отдал резюме. Скорее всего сессия анонимная — используй «🍪 Импорт cookies» или войди заново.')
+    return
   }
 
   await bot.sendMessage(chatId, '✅ Вход выполнен!')
