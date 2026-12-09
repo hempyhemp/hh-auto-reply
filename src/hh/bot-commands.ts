@@ -3,6 +3,7 @@ import prisma from '@prisma'
 import { createLogger } from '@/logger'
 import { handleApply } from './handlers/apply.js'
 import { doLogin, doLoginByPhone, handleLogin, handleLoginByEmail, handleLoginByPhone } from './handlers/auth.js'
+import { handleCookieMessage, handleImportCookies } from './handlers/cookies.js'
 import { handleSkipped, handleStatus } from './handlers/info.js'
 import { finishOnboarding, showPromptStep, showQueryStep, showResumeInfo, showResumeModeStep } from './handlers/onboarding.js'
 import { handleAreaPick, handleRegion } from './handlers/region.js'
@@ -25,6 +26,7 @@ const MESSAGE_HANDLERS: Partial<Record<string, MsgHandler>> = {
   [BTN.AUTO_TOGGLE]: handleAutoToggle,
   [BTN.SEARCH_MODE_TOGGLE]: handleSearchModeToggle,
   [BTN.PROMPT]: handlePrompt,
+  [BTN.IMPORT_COOKIES]: handleImportCookies,
   [BTN.LOGIN]: handleLogin,
   [BTN.RESUME_LIST]: handleResumeList,
   [BTN.MY_RESUME]: handleMyResume,
@@ -197,6 +199,7 @@ async function clearAwaitingState(chatId: number): Promise<void> {
     state.maxPromptMessageId,
     state.promptPromptMessageId,
     state.exclusionPromptMessageId,
+    state.cookiePromptMessageId,
     state.onboardingMsgId,
   ]
   state.awaitingEmail = false
@@ -205,6 +208,9 @@ async function clearAwaitingState(chatId: number): Promise<void> {
   state.awaitingMax = false
   state.awaitingPrompt = false
   state.awaitingExclusions = false
+  state.awaitingCookies = false
+  state.cookieBuffer = ''
+  state.cookiePromptMessageId = null
   state.onboardingStep = null
   state.onboardingMsgId = null
   state.loginMethodMsgId = null
@@ -253,19 +259,27 @@ export function registerHHCommands() {
   })
 
   bot.on('message', async (msg) => {
-    if (!msg.text || msg.text.startsWith('/'))
+    if (!msg.text)
       return
 
     const chatId = msg.chat.id
     const state = getState(chatId)
     log.info('message', chatId, msg.text.slice(0, 40))
 
+    if (state.awaitingCookies) {
+      await handleCookieMessage(chatId, msg.text)
+      return
+    }
+
+    if (msg.text.startsWith('/'))
+      return
+
     if (state.isApplying) {
       await bot.sendMessage(chatId, '⏳ Подождите, идут отклики на вакансии...')
       return
     }
 
-    const isAwaiting = state.awaitingEmail || state.awaitingPhone || state.awaitingQuery || state.awaitingMax || state.awaitingPrompt || state.awaitingExclusions || state.onboardingStep !== null
+    const isAwaiting = state.awaitingEmail || state.awaitingPhone || state.awaitingQuery || state.awaitingMax || state.awaitingPrompt || state.awaitingExclusions || state.awaitingCookies || state.onboardingStep !== null
     const isMenuButton = Object.values(BTN).includes(msg.text as typeof BTN[keyof typeof BTN])
       || msg.text.startsWith(BTN.SEARCH_MODE_TOGGLE)
       || msg.text.startsWith(BTN.REGION)

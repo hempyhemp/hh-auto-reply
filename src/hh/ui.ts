@@ -20,6 +20,7 @@ export const BTN = {
   INFO: 'ℹ️ Информация',
   BACK: '◀️ Назад',
   PROMPT: '📝 Промт',
+  IMPORT_COOKIES: '🍪 Импорт cookies',
 } as const
 
 export const LOGIN_REPLY_KEYBOARD = {
@@ -37,11 +38,12 @@ export const MAIN_REPLY_KEYBOARD = {
   persistent: true,
 }
 
-export async function buildSettingsKeyboard(chatId: number) {
+export async function buildSettingsKeyboard(_chatId: number) {
   return {
     keyboard: [
       [{ text: BTN.MAX }, { text: BTN.AUTO_TOGGLE }],
       [{ text: BTN.RESUME_LIST }, { text: BTN.PROMPT }],
+      [{ text: BTN.IMPORT_COOKIES }],
       [{ text: BTN.LOGIN }],
       [{ text: BTN.BACK }],
     ],

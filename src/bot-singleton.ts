@@ -8,7 +8,8 @@ const log = createLogger('telegram')
 const token = process.env.TG_BOT_TOKEN!
 const proxy = process.env.TG_PROXY
 const bot = new TelegramBot(token, {
-  polling: true,
+  // Short polling: long-poll connections hang behind some VPN/proxy setups.
+  polling: { params: { timeout: 0 }, interval: 1000 },
   ...(proxy ? { request: { proxy } } : {}),
 } as unknown as ConstructorParameters<typeof TelegramBot>[1])
 

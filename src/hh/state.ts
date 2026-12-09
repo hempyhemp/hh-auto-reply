@@ -1,5 +1,5 @@
-import type { ResumeListItem } from './types.js'
 import type { ScheduledTask } from 'node-cron'
+import type { ResumeListItem } from './types.js'
 
 export interface UserState {
   autoCron: ScheduledTask | null
@@ -10,6 +10,9 @@ export interface UserState {
   awaitingMax: boolean
   awaitingPrompt: boolean
   awaitingExclusions: boolean
+  awaitingCookies: boolean
+  cookieBuffer: string
+  cookiePromptMessageId: number | null
   pendingResumes: ResumeListItem[]
   loginMethodMsgId: number | null
   loginPromptMessageId: number | null
@@ -32,6 +35,9 @@ function makeUserState(): UserState {
     awaitingMax: false,
     awaitingPrompt: false,
     awaitingExclusions: false,
+    awaitingCookies: false,
+    cookieBuffer: '',
+    cookiePromptMessageId: null,
     pendingResumes: [],
     loginMethodMsgId: null,
     loginPromptMessageId: null,

@@ -1,3 +1,5 @@
+import { writeSync } from 'node:fs'
+
 const RESET = '\x1B[0m'
 const BOLD = '\x1B[1m'
 const DIM = '\x1B[2m'
@@ -56,10 +58,10 @@ function print(level: Level, tag: string, args: unknown[]): void {
     `${color}${formatArgs(args)}${RESET}`,
   ]
   if (level === 'error') {
-    process.stderr.write(`${parts.join(' ')}\n`)
+    writeSync(2, `${parts.join(' ')}\n`)
   }
   else {
-    process.stdout.write(`${parts.join(' ')}\n`)
+    writeSync(1, `${parts.join(' ')}\n`)
   }
 }
 
@@ -76,7 +78,7 @@ export function createLogger(tag: string) {
       const text = label
         ? `${DIM}${colors.gray}┌─ ${label} ${'─'.repeat(Math.max(0, 54 - label.length))}${RESET}`
         : `${DIM}${colors.gray}${line}${RESET}`
-      process.stdout.write(`${text}\n`)
+      writeSync(1, `${text}\n`)
     },
   }
 }
