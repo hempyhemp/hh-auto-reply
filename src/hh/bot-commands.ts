@@ -226,6 +226,7 @@ export function registerHHCommands() {
   bot.onText(/\/hhstart/, msg => triggerHHStart(msg.chat.id))
 
   bot.on('callback_query', async (query) => {
+    log.info('callback_raw', query.id, query.data, 'hasMessage=', !!query.message)
     if (!query.message)
       return
 

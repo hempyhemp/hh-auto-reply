@@ -52,4 +52,4 @@ ENV NODE_ENV=production
 
 VOLUME ["/data"]
 
-CMD ["sh", "-c", "npx prisma migrate deploy && npx tsx src/index.ts"]
+CMD ["sh", "-c", "./node_modules/.bin/prisma migrate deploy && ./node_modules/.bin/tsx src/index.ts"]

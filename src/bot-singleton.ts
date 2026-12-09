@@ -15,11 +15,31 @@ const bot = new TelegramBot(token, {
 if (proxy)
   log.info('telegram proxy enabled', proxy)
 
-bot.on('polling_error', (err: any) => {
-  // EFATAL (socket hang up) — Telegram обрывает long-poll соединение, это нормально
-  if (err?.code === 'EFATAL')
+let restarting = false
+
+function restartPolling(reason: string): void {
+  if (restarting)
     return
+  restarting = true
+  log.warn('polling stopped, restarting in 5s:', reason)
+  setTimeout(async () => {
+    try {
+      await bot.stopPolling().catch(() => {})
+      await bot.startPolling()
+      log.ok('polling restarted')
+    }
+    catch (e) {
+      log.error('failed to restart polling:', (e as Error).message)
+    }
+    finally {
+      restarting = false
+    }
+  }, 5000)
+}
+
+bot.on('polling_error', (err: any) => {
   log.error('polling_error', err?.code, err?.message)
+  restartPolling(err?.code ?? 'unknown')
 })
 
 export default bot
