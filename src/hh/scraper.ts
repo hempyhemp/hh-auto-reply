@@ -52,6 +52,29 @@ function waitForOtp(chatId: number): Promise<string> {
   })
 }
 
+const CAPTCHA_INPUTS = [
+  'input[name*="captcha" i]',
+  'input[id*="captcha" i]',
+  'input[data-qa*="captcha" i]',
+  'input[placeholder*="код" i]',
+  'input[placeholder*="капч" i]',
+]
+
+async function findCaptchaInput(page: Page) {
+  for (const sel of CAPTCHA_INPUTS) {
+    const input = await page.$(sel)
+    if (input)
+      return input
+  }
+  return null
+}
+
+async function sendPageScreenshot(chatId: number, page: Page, caption: string): Promise<void> {
+  const shot = await page.screenshot({ fullPage: false }).catch(() => null)
+  if (shot)
+    await bot.sendPhoto(chatId, shot, { caption }).catch(() => {})
+}
+
 async function handleOtpFlow(page: Page, context: BrowserContext, chatId: number, initialMessage: string): Promise<void> {
   const pincode = page.locator('[data-qa="magritte-pincode-input-field"]')
   const legacyOtp = page.locator('[data-qa="applicant-login-input-otp"] input')
@@ -99,6 +122,29 @@ async function handleOtpFlow(page: Page, context: BrowserContext, chatId: number
         : '❌ Не удалось подтвердить код. Попробуй войти заново.',
     )
     throw new Error(`OTP verification ${outcome}`)
+  }
+
+  // hh.ru often returns an anonymous home page after OTP (anti-bot). Check the
+  // resumes page and relay a captcha screenshot if one is shown.
+  await page.waitForTimeout(1500)
+  await page.goto('https://hh.ru/applicant/resumes', { waitUntil: 'domcontentloaded' }).catch(() => {})
+  await page.waitForTimeout(3000)
+
+  const loginForm = await page.$('[data-qa="account-login-form"], [data-qa="applicant-login-card"]')
+  if (loginForm) {
+    await sendPageScreenshot(chatId, page, 'hh.ru не подтвердил вход. Если на скрине капча — пришли код с картинки.')
+    const captcha = await findCaptchaInput(page)
+    if (captcha) {
+      const answer = (await waitForOtp(chatId)).trim()
+      await captcha.fill(answer)
+      await page.keyboard.press('Enter').catch(() => {})
+      await page.waitForTimeout(3000)
+    }
+    const stillLogin = await page.$('[data-qa="account-login-form"], [data-qa="applicant-login-card"]')
+    if (stillLogin) {
+      await bot.sendMessage(chatId, '❌ hh.ru не подтвердил вход. Надёжнее — «🍪 Импорт cookies» из твоего браузера.')
+      throw new Error('Login not authenticated')
+    }
   }
 
   await page.waitForLoadState('networkidle')
