@@ -5,6 +5,7 @@ import { createLogger } from '@/logger'
 import { normalizeCookies, parseCookieJson } from '../cookies.js'
 import { checkIsAuth } from '../scraper.js'
 import { getState } from '../state.js'
+import { BACK_SETTINGS_MARKUP } from '../ui.js'
 
 const log = createLogger('cookies')
 
@@ -28,7 +29,10 @@ export async function handleImportCookies(chatId: number): Promise<void> {
   state.awaitingCookies = true
   state.cookieBuffer = ''
 
-  const msg = await bot.sendMessage(chatId, INSTRUCTIONS, { parse_mode: 'HTML' })
+  const msg = await bot.sendMessage(chatId, INSTRUCTIONS, {
+    parse_mode: 'HTML',
+    reply_markup: BACK_SETTINGS_MARKUP,
+  })
   state.cookiePromptMessageId = msg.message_id
 }
 

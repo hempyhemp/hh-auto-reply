@@ -2,8 +2,8 @@ import bot from '@bot'
 import prisma from '@prisma'
 import cron from 'node-cron'
 import { clearVacancyCache } from '../scraper.js'
-import { buildFiltersKeyboard, buildSettingsKeyboard, escapeHtml } from '../ui.js'
 import { getState } from '../state.js'
+import { buildFiltersKeyboard, buildSettingsKeyboard, escapeHtml } from '../ui.js'
 
 export async function handleSearchModeToggle(chatId: number): Promise<void> {
   const settings = await prisma.settings.findUnique({ where: { telegramId: chatId } })
@@ -29,10 +29,13 @@ export async function handleQuery(chatId: number): Promise<void> {
     {
       parse_mode: 'HTML',
       reply_markup: {
-        inline_keyboard: [[
-          { text: `✅ Оставить «${currentQuery}»`, callback_data: 'hh_keep_query' },
-          { text: '🗑 Очистить запрос', callback_data: 'hh_clear_query' },
-        ]],
+        inline_keyboard: [
+          [
+            { text: `✅ Оставить «${currentQuery}»`, callback_data: 'hh_keep_query' },
+            { text: '🗑 Очистить запрос', callback_data: 'hh_clear_query' },
+          ],
+          [{ text: '◀️ В настройки', callback_data: 'hh_back_settings' }],
+        ],
       },
     },
   )
@@ -50,9 +53,10 @@ export async function handleMax(chatId: number): Promise<void> {
     {
       parse_mode: 'HTML',
       reply_markup: {
-        inline_keyboard: [[
-          { text: `✅ Оставить ${currentMax}`, callback_data: 'hh_keep_max' },
-        ]],
+        inline_keyboard: [
+          [{ text: `✅ Оставить ${currentMax}`, callback_data: 'hh_keep_max' }],
+          [{ text: '◀️ В настройки', callback_data: 'hh_back_settings' }],
+        ],
       },
     },
   )
@@ -69,7 +73,7 @@ export async function handlePrompt(chatId: number): Promise<void> {
   const text = currentPrompt
     ? `📝 Текущий промт:\n<pre>${escapeHtml(currentPrompt)}</pre>\n\nВведи новый или оставь текущий:`
     : '📝 Введи промт для AI (пока не задан):'
-  const buttons: { text: string; callback_data: string }[] = []
+  const buttons: { text: string, callback_data: string }[] = []
   if (currentPrompt) {
     buttons.push({ text: '✅ Оставить текущий', callback_data: 'hh_keep_prompt' })
     if (currentPrompt !== DEFAULT_PROMPT)
@@ -77,7 +81,12 @@ export async function handlePrompt(chatId: number): Promise<void> {
   }
   const msg = await bot.sendMessage(chatId, text, {
     parse_mode: 'HTML',
-    reply_markup: { inline_keyboard: buttons.length ? [buttons] : [] },
+    reply_markup: {
+      inline_keyboard: [
+        ...(buttons.length ? [buttons] : []),
+        [{ text: '◀️ В настройки', callback_data: 'hh_back_settings' }],
+      ],
+    },
   })
   state.promptPromptMessageId = msg.message_id
 }
@@ -90,14 +99,19 @@ export async function handleExclusions(chatId: number): Promise<void> {
   const text = current
     ? `🚫 Текущие слова исключения: <b>${escapeHtml(current)}</b>\n\nВведи новые через запятую или очисти:`
     : '🚫 Введи слова исключения через запятую (например: <code>senior, lead, архитектор</code>)\n\nПустое сообщение — убрать все исключения:'
-  const buttons: { text: string; callback_data: string }[] = []
+  const buttons: { text: string, callback_data: string }[] = []
   if (current) {
     buttons.push({ text: '✅ Оставить текущие', callback_data: 'hh_keep_exclusions' })
     buttons.push({ text: '🗑 Очистить', callback_data: 'hh_clear_exclusions' })
   }
   const msg = await bot.sendMessage(chatId, text, {
     parse_mode: 'HTML',
-    reply_markup: { inline_keyboard: buttons.length ? [buttons] : [] },
+    reply_markup: {
+      inline_keyboard: [
+        ...(buttons.length ? [buttons] : []),
+        [{ text: '◀️ В настройки', callback_data: 'hh_back_settings' }],
+      ],
+    },
   })
   state.exclusionPromptMessageId = msg.message_id
 }

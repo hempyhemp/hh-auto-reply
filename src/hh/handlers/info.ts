@@ -11,7 +11,7 @@ export async function handleStatus(chatId: number): Promise<void> {
   await bot.sendMessage(
     chatId,
     `⚙️ Настройки:\n\nЗапрос: ${settings?.searchQuery ?? '--'}\nМакс откликов: ${settings?.maxApplies ?? '--'}\nАвто: ${state.autoCron ? '✅ включено' : '❌ выключено'}\nАвторизован: ${isAuth ? '✅' : '❌'}`,
-    { reply_markup: { inline_keyboard: [] } },
+    { reply_markup: { inline_keyboard: [[{ text: '◀️ В информацию', callback_data: 'hh_back_info' }]] } },
   )
 }
 
@@ -32,6 +32,6 @@ export async function handleSkipped(chatId: number): Promise<void> {
   await bot.sendMessage(chatId, lines.join('\n'), {
     parse_mode: 'HTML',
     disable_web_page_preview: true,
-    reply_markup: { inline_keyboard: [] },
+    reply_markup: { inline_keyboard: [[{ text: '◀️ В информацию', callback_data: 'hh_back_info' }]] },
   })
 }

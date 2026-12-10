@@ -19,6 +19,7 @@ export const BTN = {
   FILTERS: '🔎 Фильтры',
   INFO: 'ℹ️ Информация',
   BACK: '◀️ Назад',
+  BACK_SETTINGS: '◀️ В настройки',
   PROMPT: '📝 Промт',
   IMPORT_COOKIES: '🍪 Импорт cookies',
 } as const
@@ -62,7 +63,7 @@ export async function buildFiltersKeyboard(chatId: number) {
       [{ text: BTN.QUERY }],
       [{ text: BTN.EXCLUSIONS }, { text: `${BTN.REGION}: ${regionShort}` }],
       [{ text: `${BTN.SEARCH_MODE_TOGGLE}: ${modeLabel}` }],
-      [{ text: BTN.BACK }],
+      [{ text: BTN.BACK_SETTINGS }],
     ],
     resize_keyboard: true,
     persistent: true,
@@ -87,6 +88,18 @@ export const APPLYING_REPLY_KEYBOARD = {
 
 export const BACK_MARKUP = {
   inline_keyboard: [[{ text: '◀️ Назад', callback_data: 'hh_back' }]],
+}
+
+export const BACK_SETTINGS_MARKUP = {
+  inline_keyboard: [[{ text: '◀️ В настройки', callback_data: 'hh_back_settings' }]],
+}
+
+export const BACK_FILTERS_MARKUP = {
+  inline_keyboard: [[{ text: '◀️ В фильтры', callback_data: 'hh_back_filters' }]],
+}
+
+export const BACK_INFO_MARKUP = {
+  inline_keyboard: [[{ text: '◀️ В информацию', callback_data: 'hh_back_info' }]],
 }
 
 export const NO_RESUME_MARKUP = {

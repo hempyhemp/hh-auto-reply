@@ -35,6 +35,7 @@ const MESSAGE_HANDLERS: Partial<Record<string, MsgHandler>> = {
   [BTN.FILTERS]: async (chatId) => { await bot.sendMessage(chatId, '🔎 Фильтры:', { reply_markup: await buildFiltersKeyboard(chatId) }) },
   [BTN.INFO]: async (chatId) => { await bot.sendMessage(chatId, 'ℹ️ Информация:', { reply_markup: INFO_REPLY_KEYBOARD }) },
   [BTN.BACK]: async (chatId) => { await bot.sendMessage(chatId, '🤖 HH Auto-Apply', { reply_markup: MAIN_REPLY_KEYBOARD }) },
+  [BTN.BACK_SETTINGS]: async (chatId) => { await bot.sendMessage(chatId, '⚙️ Настройки:', { reply_markup: await buildSettingsKeyboard(chatId) }) },
   [BTN.REGION]: handleRegion,
   [BTN.EXCLUSIONS]: handleExclusions,
 }
@@ -42,6 +43,21 @@ const MESSAGE_HANDLERS: Partial<Record<string, MsgHandler>> = {
 const CALLBACK_HANDLERS: Record<string, CallbackHandler> = {
   hh_back: async (chatId, messageId) => {
     await bot.deleteMessage(chatId, messageId).catch(() => {})
+  },
+  hh_back_settings: async (chatId, messageId) => {
+    await bot.deleteMessage(chatId, messageId).catch(() => {})
+    await clearAwaitingState(chatId)
+    await bot.sendMessage(chatId, '⚙️ Настройки:', { reply_markup: await buildSettingsKeyboard(chatId) })
+  },
+  hh_back_filters: async (chatId, messageId) => {
+    await bot.deleteMessage(chatId, messageId).catch(() => {})
+    await clearAwaitingState(chatId)
+    await bot.sendMessage(chatId, '🔎 Фильтры:', { reply_markup: await buildFiltersKeyboard(chatId) })
+  },
+  hh_back_info: async (chatId, messageId) => {
+    await bot.deleteMessage(chatId, messageId).catch(() => {})
+    await clearAwaitingState(chatId)
+    await bot.sendMessage(chatId, 'ℹ️ Информация:', { reply_markup: INFO_REPLY_KEYBOARD })
   },
   hh_login: async (chatId, messageId) => {
     await bot.deleteMessage(chatId, messageId).catch(() => {})

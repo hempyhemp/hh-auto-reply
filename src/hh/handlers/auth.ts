@@ -89,10 +89,13 @@ export async function handleLogin(chatId: number): Promise<void> {
   const state = getState(chatId)
   const msg = await bot.sendMessage(chatId, '🔐 Выбери способ входа:', {
     reply_markup: {
-      inline_keyboard: [[
-        { text: '📧 Email', callback_data: 'hh_login_method_email' },
-        { text: '📱 Телефон', callback_data: 'hh_login_method_phone' },
-      ]],
+      inline_keyboard: [
+        [
+          { text: '📧 Email', callback_data: 'hh_login_method_email' },
+          { text: '📱 Телефон', callback_data: 'hh_login_method_phone' },
+        ],
+        [{ text: '◀️ В настройки', callback_data: 'hh_back_settings' }],
+      ],
     },
   })
   state.loginMethodMsgId = msg.message_id
@@ -104,7 +107,9 @@ export async function handleLoginByEmail(chatId: number): Promise<void> {
   state.awaitingEmail = true
 
   if (!user?.hhEmail) {
-    await bot.sendMessage(chatId, '📧 Введи email от hh.ru:')
+    await bot.sendMessage(chatId, '📧 Введи email от hh.ru:', {
+      reply_markup: { inline_keyboard: [[{ text: '◀️ В настройки', callback_data: 'hh_back_settings' }]] },
+    })
   }
   else {
     const prompt = await bot.sendMessage(
@@ -113,9 +118,10 @@ export async function handleLoginByEmail(chatId: number): Promise<void> {
       {
         parse_mode: 'HTML',
         reply_markup: {
-          inline_keyboard: [[
-            { text: `✅ Войти как ${user.hhEmail}`, callback_data: 'hh_login_use_current' },
-          ]],
+          inline_keyboard: [
+            [{ text: `✅ Войти как ${user.hhEmail}`, callback_data: 'hh_login_use_current' }],
+            [{ text: '◀️ В настройки', callback_data: 'hh_back_settings' }],
+          ],
         },
       },
     )
@@ -129,7 +135,9 @@ export async function handleLoginByPhone(chatId: number): Promise<void> {
   state.awaitingPhone = true
 
   if (!user?.hhPhone) {
-    await bot.sendMessage(chatId, '📱 Введи номер телефона (например: +79001234567):')
+    await bot.sendMessage(chatId, '📱 Введи номер телефона (например: +79001234567):', {
+      reply_markup: { inline_keyboard: [[{ text: '◀️ В настройки', callback_data: 'hh_back_settings' }]] },
+    })
   }
   else {
     const prompt = await bot.sendMessage(
@@ -138,9 +146,10 @@ export async function handleLoginByPhone(chatId: number): Promise<void> {
       {
         parse_mode: 'HTML',
         reply_markup: {
-          inline_keyboard: [[
-            { text: `✅ Войти как ${user.hhPhone}`, callback_data: 'hh_login_use_current_phone' },
-          ]],
+          inline_keyboard: [
+            [{ text: `✅ Войти как ${user.hhPhone}`, callback_data: 'hh_login_use_current_phone' }],
+            [{ text: '◀️ В настройки', callback_data: 'hh_back_settings' }],
+          ],
         },
       },
     )

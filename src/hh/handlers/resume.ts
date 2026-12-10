@@ -48,6 +48,7 @@ export async function handleResumeList(chatId: number): Promise<void> {
       reply_markup: {
         inline_keyboard: [
           ...resumes.map((r, i) => [{ text: r.title, callback_data: `hh_resume_pick_${i}` }]),
+          [{ text: '◀️ В настройки', callback_data: 'hh_back_settings' }],
           [{ text: '◀️ Закрыть', callback_data: 'hh_back' }],
         ],
       },
@@ -74,7 +75,10 @@ export async function handleMyResume(chatId: number): Promise<void> {
   await bot.sendMessage(
     chatId,
     `📋 <b>Твоё резюме:</b>\n<b>${resume.title}</b>\n<pre>${escapeHtml(text)}</pre>`,
-    { parse_mode: 'HTML', reply_markup: { inline_keyboard: [] } },
+    {
+      parse_mode: 'HTML',
+      reply_markup: { inline_keyboard: [[{ text: '◀️ В информацию', callback_data: 'hh_back_info' }]] },
+    },
   )
 }
 
