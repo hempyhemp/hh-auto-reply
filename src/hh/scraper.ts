@@ -259,9 +259,12 @@ export async function checkIsAuth(telegramId: bigint | number) {
     const context = await newStealthContext(browser)
     const page = await context.newPage()
     await loadSession(page, telegramId)
-    await page.goto('https://hh.ru/search/vacancy', { waitUntil: 'domcontentloaded' })
+    await page.goto('https://hh.ru/applicant/profile/me', { waitUntil: 'domcontentloaded' })
+    await page.waitForTimeout(1500)
     try {
-      return await page.waitForSelector('[data-qa="profileAndResumes-button"]', { timeout: 5000 })
+      if (await page.$('[data-qa="account-login-form"], [data-qa="applicant-login-card"]'))
+        return null
+      return await page.waitForSelector('[data-qa="resume"], [data-qa="compact-resume-list"], [data-qa="resumeservice-button__createResumeHH"]', { timeout: 5000 })
     }
     catch {
       return null
@@ -280,43 +283,45 @@ export async function listResumes(chatId: number): Promise<ResumeListItem[]> {
     let lastError: Error | null = null
     for (let attempt = 1; attempt <= 2; attempt++) {
       try {
-        await page.goto('https://hh.ru/applicant/resumes', { waitUntil: 'domcontentloaded' })
-        const finalUrl = page.url()
-        if (finalUrl.includes('/profile/resume/professional_role')) {
+        let items: ResumeListItem[] | null = null
+        for (const resumePage of ['https://hh.ru/applicant/profile/me', 'https://hh.ru/applicant/resumes']) {
+          await page.goto(resumePage, { waitUntil: 'domcontentloaded' })
+          await page.waitForTimeout(2000)
+
+          const finalUrl = page.url()
+          if (finalUrl.includes('/profile/resume/professional_role'))
+            throw new NoResumeError()
+
+          if (await page.$('[data-qa="account-login-form"], [data-qa="applicant-login-card"]'))
+            throw new Error(`Session expired or redirected: ${finalUrl}`)
+
+          await page.waitForSelector('[data-qa="resume"], [data-qa^="resume-card-link-"], [data-qa="compact-resume-list"]', { timeout: 10000 }).catch(() => null)
+
+          const cards = await page.$$('[data-qa="resume"]')
+          if (cards.length) {
+            items = await page.$$eval('[data-qa="resume"]', elements => elements.map((card) => {
+              const link = (card.querySelector('a[data-qa^="resume-card-link-"]') ?? card.querySelector('a[href^="/resume/"]')) as HTMLAnchorElement | null
+              const titleEl = card.querySelector('[data-qa="resume-title"] [data-qa="cell-text-content"]')
+                ?? card.querySelector('[data-qa="resume-title"]')
+              const title = titleEl?.textContent?.trim()
+                ?? card.getAttribute('data-qa-title')
+                ?? '(без названия)'
+              return { href: link?.getAttribute('href') ?? '', title }
+            }).filter(item => item.href))
+            log.info('resumes found:', items.length)
+            break
+          }
+
+          if (await page.$('[data-qa="compact-resume-list"], [data-qa="resumeservice-button__createResumeHH"]')) {
+            items = []
+            break
+          }
+        }
+
+        if (!items)
+          throw new Error(`Resume list not found (last url: ${page.url()})`)
+        if (!items.length)
           throw new NoResumeError()
-        }
-        if (!finalUrl.includes('/applicant/resumes')) {
-          throw new Error(`Session expired or redirected: ${finalUrl}`)
-        }
-        await page.waitForSelector('[data-qa^="resume-card-link-"]', { timeout: 10000 })
-
-        const cardLinks = await page.$$('[data-qa^="resume-card-link-"]')
-        if (!cardLinks.length)
-          throw new Error('Resume cards not found')
-
-        let items: ResumeListItem[]
-        if (cardLinks.length > 1) {
-          items = await page.$$eval(
-            '[data-qa^="resume-card-link-"]',
-            links => links.map((a) => {
-              const card = a.parentElement
-              const titleEl = card?.querySelector('[data-qa="resume-title"]') ?? card?.querySelector('[data-qa="title"]')
-              // console.log(titleEl)
-              return {
-                href: (a as HTMLAnchorElement).getAttribute('href') ?? '',
-                title: (titleEl as HTMLElement | null)?.innerText?.trim() ?? '(Ошибка в получении названия)',
-              }
-            }),
-          )
-
-          log.info('resumes found:', items.length)
-        }
-        else {
-          const href = await cardLinks[0].getAttribute('href') ?? ''
-          const titleEl = await page.$('[data-qa="resume-title"] h3') ?? await page.$('[data-qa="title"]')
-          const title = (await titleEl?.innerText())?.trim() ?? '(без названия)'
-          items = [{ href, title }]
-        }
 
         const hhIds = items.map(item => new URL(`https://hh.ru${item.href}`).pathname.split('/').pop()!)
 

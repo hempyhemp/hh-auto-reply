@@ -2,7 +2,7 @@ import type { ResumeListItem } from '../types.js'
 import bot from '@bot'
 import prisma from '@prisma'
 import { createLogger } from '@/logger'
-import { listResumes, login, loginByPhone, saveResume } from '../scraper.js'
+import { listResumes, login, loginByPhone, NoResumeError, saveResume } from '../scraper.js'
 import { getState } from '../state.js'
 import { startOnboarding } from './onboarding.js'
 
@@ -16,6 +16,12 @@ async function handlePostLogin(chatId: number): Promise<void> {
     resumes = await listResumes(chatId)
   }
   catch (e) {
+    if (e instanceof NoResumeError) {
+      await bot.sendMessage(chatId, '✅ Вход выполнен!')
+      await bot.sendMessage(chatId, '⚠️ Резюме не найдены. Создайте резюме на hh.ru')
+      await startOnboarding(chatId)
+      return
+    }
     log.error('post-login resume check failed:', (e as Error).message)
     await bot.sendMessage(chatId, '⚠️ Вход не подтвердился: hh.ru не отдал резюме. Скорее всего сессия анонимная — используй «🍪 Импорт cookies» или войди заново.')
     return
