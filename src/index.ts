@@ -4,6 +4,7 @@ import bot from '@bot'
 import prisma from '@prisma'
 import { registerHHCommands, triggerHHStart } from './hh/bot-commands.js'
 import { createLogger } from './logger.js'
+import { warmupLLM } from './openai.js'
 import './globals.js'
 
 const log = createLogger('index')
@@ -43,3 +44,4 @@ bot.onText(/\/start/, async (msg) => {
 })
 
 log.ok('Bot started 🚀')
+void warmupLLM()

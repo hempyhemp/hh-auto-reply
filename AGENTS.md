@@ -47,7 +47,7 @@ TG_PROXY=http://127.0.0.1:10809 # optional HTTP proxy for Telegram; required on 
 
 - `createMessage()` in `src/openai.ts` talks to a local OpenCode server via `@opencode-ai/sdk` at `127.0.0.1:4096` (override with `OPENCODE_HOST`/`OPENCODE_PORT`; auto-spawned on dev, `opencode-ai` is installed globally in the Docker image).
 - Auth: `OPENCODE_API_KEY` (Console personal or service-account key, `oc_sk_...`), wired into both `provider['opencode-go']` and `provider.opencode`.
-- Model chain (first success wins, per-model timeout `OPENCODE_TIMEOUT_MS`, default 60s), overridable via `OPENCODE_MODELS` (comma-separated): `opencode-go/deepseek-v4.1-flash` → `opencode-go/claude-haiku-5-5` → `opencode/deepseek-v4.1-flash-free`.
+- Model chain (first success wins, per-model timeout `OPENCODE_TIMEOUT_MS`, default 25s), overridable via `OPENCODE_MODELS` (comma-separated): `opencode-go/claude-haiku-5-5` → `opencode-go/deepseek-v4.1-flash` → `opencode/deepseek-v4.1-flash-free`. `warmupLLM()` starts the local server at boot; letters are capped at ~800 chars for speed.
 - Prefix matters: `opencode-go/*` spends the Go subscription allowance; `opencode/*` is Console pay-as-you-go. Free models are only callable from inside OpenCode (direct HTTP gets `403`), which is why the local server is kept.
 - `@opencode-ai/sdk` is the OpenCode **server** client, not an inference client. `README.md`/`CLAUDE.md` LLM sections are stale — trust `src/openai.ts`.
 - Dev gotcha: `getClient()` reuses a server already listening on the port, so your interactive `opencode` (its own auth/config) may be used instead. Set `OPENCODE_PORT` to force a separate server.

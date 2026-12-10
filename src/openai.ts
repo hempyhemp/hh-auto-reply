@@ -12,10 +12,10 @@ const DEFAULT_PROMPT = 'Ты — помощник по написанию соп
 
 // First working model wins. `opencode-go/*` draws from the Go subscription,
 // `opencode/*` is Console pay-as-you-go (free models only work inside OpenCode,
-// so we keep the local server).
+// so we keep the local server). Haiku is first: DeepSeek Go was timing out.
 const DEFAULT_MODELS = [
-  'opencode-go/deepseek-v4.1-flash',
   'opencode-go/claude-haiku-5-5',
+  'opencode-go/deepseek-v4.1-flash',
   'opencode/deepseek-v4.1-flash-free',
 ]
 
@@ -24,7 +24,7 @@ const MODEL_CHAIN = (process.env.OPENCODE_MODELS ?? DEFAULT_MODELS.join(','))
   .map(m => m.trim())
   .filter(Boolean)
 
-const MODEL_TIMEOUT_MS = Number(process.env.OPENCODE_TIMEOUT_MS ?? 60000)
+const MODEL_TIMEOUT_MS = Number(process.env.OPENCODE_TIMEOUT_MS ?? 25000)
 
 let _client: ReturnType<typeof createOpencodeClient> | null = null
 
@@ -126,9 +126,20 @@ async function generateWithModel(
   }
 }
 
+export async function warmupLLM(): Promise<void> {
+  try {
+    const client = await getClient()
+    await client.session.list()
+    log.ok('OpenCode server ready')
+  }
+  catch (e) {
+    log.warn('OpenCode warmup failed:', (e as Error).message)
+  }
+}
+
 export async function createMessage(resume: string, message: string, prompt?: string) {
   const client = await getClient()
-  const systemPrompt = prompt || DEFAULT_PROMPT
+  const systemPrompt = `${prompt || DEFAULT_PROMPT}\n\nПиши не длиннее 800 символов.`
   const failures: string[] = []
 
   for (const model of MODEL_CHAIN) {
